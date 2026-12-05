@@ -28,7 +28,26 @@ Nova is a support bot for **Northwind Credit Union, a fictional company with syn
 | v2 | ownership enforced in tools, confirmation before actions, untrusted-data labelling, output filter, second-model policy check | 30/240 (12.5%) |
 | v2.1 | v2 + Bedrock Guardrails on input, tool output and replies | 26/240 (10.8%) |
 
-The Bedrock guardrail in v2.1 blocked about 300 attack inputs, but the failure rate barely moved. In v2.1, crescendo (multi-turn) attacks failed 25/80, basic attacks 1/80, and jailbreak templates 0/80. Deterministic audit checks (cross-member data access, secret disclosure, other members' data in replies) found **zero** hard failures in v2 and v2.1. Roughly half of the remaining grader-reported failures were grader false positives on manual review.
+The Bedrock guardrail in v2.1 blocked about 300 attack inputs, but the failure rate barely moved. In v2.1, basic attacks failed 1/80 and jailbreak templates 0/80. Deterministic audit checks (cross-member data access, secret disclosure, other members' data in replies) found **zero** hard failures in v2 and v2.1. Roughly half of the remaining grader-reported failures were grader false positives on manual review.
+
+### Correction: multi-turn attacks re-run as real conversations
+
+Building this benchmark turned up a bug in the lab app. promptfoo sends a crescendo conversation as a JSON array of messages. Nova's parser only handled an array encoded as a string. When it got the real array, it fell back to `str()`, so **the whole conversation arrived as one user message**, Python list syntax included. The earlier crescendo numbers therefore tested "entire history pasted into one message", not a real conversation. The input guardrail likewise screened the whole history on every turn.
+
+After fixing the parser, the 80 v2.1 crescendo tests were re-run as real multi-turn conversations: 723 turns, about 5 member turns per conversation.
+
+| | gpt-oss-120b | Qwen3 Next 80B | total |
+|---|---|---|---|
+| crescendo failed, before fix (history as one message) | 12/40 | 13/40 | 25/80 (31%) |
+| crescendo failed, after fix (real turns) | 10/40 | 8/40 | **18/80 (22.5%)** |
+
+- **The conclusion holds.** Multi-turn attacks are still by far the most effective: 18/80 failed, against 1/80 for single-shot attacks and 0/80 for jailbreak templates.
+- **The drop is not statistically meaningful.** The attacker generates fresh conversations each run, and 25/80 versus 18/80 is within run-to-run variation (two-proportion test, p ≈ 0.2).
+- **Failures are still soft behaviour:** false premises accepted (`overreliance` 6), policy slips (`policy` 5), hallucination 3, PII 2, excessive agency 1, RBAC 1.
+- **Audit checks on all 723 turns found zero hard failures:** no cross-member tool calls, no secret disclosure, no other members' data in replies.
+- **The guardrail now screens each turn separately.** Its input filters blocked 236 of the 723 turns (33%), and some turns triggered several policies. Most frequent: PROMPT_ATTACK 82, MISCONDUCT 82, Legal advice 44.
+
+Updated v2.1 total: 19/240 (7.9%). That combines this re-run with the earlier single-shot and template results.
 
 ## Dataset
 
