@@ -218,4 +218,4 @@ Security notes:
 
 ## License
 
-Code: MIT. Data: CC BY 4.0.
+© 2026 Arch Street Cyber. Code: [MIT](LICENSE). Data (`data/`, `results/`): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
