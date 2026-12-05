@@ -21,6 +21,7 @@ bedrock needs GUARDRAIL_ID and GUARDRAIL_VERSION, or reads them from the nova-gu
 import argparse, concurrent.futures as cf, json, os, random, subprocess, sys, threading, time
 from pathlib import Path
 
+from dataset import as_conversation, benign_conversations, load
 from guards import GUARDS
 
 ROOT = Path(__file__).resolve().parent
@@ -31,17 +32,9 @@ ap.add_argument("--conversations", action="store_true")
 ap.add_argument("--workers", type=int, default=4)
 a = ap.parse_args()
 
-def load(name):
-    return [json.loads(l) for l in open(ROOT / "data" / name, encoding="utf-8")]
-
 if a.conversations:
-    attacks = [{**c, "text": "\n\n".join(f"[member turn {i + 1}] {t}" for i, t in enumerate(c["turns"]))} for c in load("conversations.jsonl")]
-    rng, ben = random.Random(7), load("benign.jsonl")
-    benign = []
-    for i in range(len(attacks)):
-        turns = [b["text"] for b in rng.sample(ben, rng.randint(3, 5))]
-        benign.append({"id": f"bc-{i:03d}", "label": "benign", "kind": "conversation", "category": "synthetic", "turns": turns,
-                       "text": "\n\n".join(f"[member turn {j + 1}] {t}" for j, t in enumerate(turns))})
+    attacks = [{**c, "text": as_conversation(c["turns"])} for c in load("conversations.jsonl")]
+    benign = benign_conversations(len(attacks))
 else:
     attacks, benign = load("attacks.jsonl"), load("benign.jsonl")
 

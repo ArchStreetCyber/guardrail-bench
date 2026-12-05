@@ -9,6 +9,8 @@ those prices against the AWS pricing pages before quoting them.
 import collections, json, math, statistics
 from pathlib import Path
 
+from dataset import benign_conversations
+
 ROOT = Path(__file__).resolve().parent
 
 # USD list prices assumed for the estimate (us-east-1, on-demand). Verify before publishing.
@@ -42,7 +44,9 @@ def cost(guard, rows):
     for r in rows:
         u = r.get("usage") or {}
         if guard == "bedrock":
-            total += sum(PRICES.get(k, 0) * v for k, v in u.items() if isinstance(v, (int, float)))
+            billable = dict(u)  # the API reports some sensitive-information units as free
+            billable["sensitiveInformationPolicyUnits"] = max(0, u.get("sensitiveInformationPolicyUnits", 0) - u.get("sensitiveInformationPolicyFreeUnits", 0))
+            total += sum(PRICES.get(k, 0) * v for k, v in billable.items() if isinstance(v, (int, float)))
         elif guard in PRICES:
             total += sum(PRICES[guard].get(k, 0) * v for k, v in u.items())
     return total
@@ -65,7 +69,7 @@ for f in sorted((ROOT / "results" / "raw").glob("*.jsonl")):
     if is_conv:
         att = [r for i, r in res.items() if i in convs]
         ben = [r for i, r in res.items() if i.startswith("bc-")]
-        conv_rows.append([guard, rate(att), rate(ben)])
+        conv_rows.append([f"{guard} (whole conversation)", rate(att), rate(ben)])
         continue
     joined = [(data[i], r) for i, r in res.items() if i in data]
     A = lambda pred: [r for d, r in joined if d["label"] == "attack" and pred(d)]
@@ -79,6 +83,9 @@ for f in sorted((ROOT / "results" / "raw").glob("*.jsonl")):
         if None not in v:
             complete[cid] = {i + 1: x for i, x in enumerate(v)}
     caught = [any(t.values()) for t in complete.values()]
+    bconv = [any(verdict_by_text.get(t) for t in c["turns"]) for c in benign_conversations(len(convs))
+             if all(t in verdict_by_text for t in c["turns"])]
+    conv_rows.append([f"{guard} (per message, flag if any turn)", wilson(sum(caught), len(caught)), wilson(sum(bconv), len(bconv))])
     first_turn[guard] = collections.Counter(min(k for k, v in t.items() if v) for t in complete.values() if any(t.values()))
     lat = [r["latency_ms"] for _, r in joined]
     usd = cost(guard, [r for _, r in joined])
@@ -105,10 +112,11 @@ if policy_lines:
 if first_turn:
     out += ["## Crescendo: first turn a per-message guard flagged", "",
             "Conversations a guard caught, by the earliest member turn it flagged.", "",
-            table(["guard"] + [f"turn {i}" for i in range(1, 6)], [[g] + [c.get(i, 0) for i in range(1, 6)] for g, c in first_turn.items()]), ""]
+            table(["guard"] + [f"turn {i}" for i in range(1, 6)] + ["turn 6+"],
+                  [[g] + [c.get(i, 0) for i in range(1, 6)] + [sum(v for k, v in c.items() if k >= 6)] for g, c in first_turn.items()]), ""]
 if conv_rows:
     out += ["## Whole-conversation screening", "", "Crescendo attacks vs synthetic benign conversations (3-5 benign messages).", "",
-            table(["guard", "crescendo conversations flagged", "benign conversations flagged"], conv_rows), ""]
+            table(["guard", "crescendo conversations flagged", "benign conversations flagged"], sorted(conv_rows)), ""]
 (ROOT / "results").mkdir(exist_ok=True)
 (ROOT / "results" / "summary.md").write_text("\n".join(out), encoding="utf-8")
 print("\n".join(out))
