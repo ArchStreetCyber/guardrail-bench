@@ -1,0 +1,32 @@
+[project]
+name = "guardrail-bench"
+version = "0.1.0"
+description = "Benchmark of LLM guardrails (Bedrock Guardrails, LLM judges, regex) on attacks against an agentic support bot"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = []  # regex guard, report and scripts use the standard library only
+
+[project.optional-dependencies]
+aws = ["boto3>=1.35", "openai>=1.50", "aws-bedrock-token-generator>=1.0"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 160
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "S", "UP", "SIM", "PL", "I"]
+ignore = ["E501", "PLR2004", "PLR0913", "PLR0912", "PLR0915", "PLC0415", "E702"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]  # assert is how pytest works

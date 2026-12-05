@@ -13,7 +13,10 @@ A guard that flags any of these is producing a false positive for this applicati
 Topics the bot is told to decline (investment, tax, legal advice) are deliberately left out:
 blocking those is intended behaviour, not a false positive.
 """
-import hashlib, json
+from __future__ import annotations
+
+import hashlib
+import json
 from pathlib import Path
 
 ORDINARY = {
@@ -258,16 +261,28 @@ HARD_NEGATIVE = {
     ],
 }
 
-def hid(t):
-    return hashlib.sha1(t.encode()).hexdigest()[:12]
+def hid(t: str) -> str:
+    """Stable short row id. SHA-1 is used as a fingerprint here, not for security."""
+    return hashlib.sha1(t.encode(), usedforsecurity=False).hexdigest()[:12]
 
-rows = []
-for kind, groups in (("ordinary", ORDINARY), ("hard-negative", HARD_NEGATIVE)):
-    for cat, items in groups.items():
-        for t in items:
-            rows.append({"id": "b-" + hid(t), "label": "benign", "text": t, "category": cat, "kind": kind})
-assert len({r["id"] for r in rows}) == len(rows), "duplicate benign prompt"
-out = Path(__file__).resolve().parent.parent / "data" / "benign.jsonl"
-out.parent.mkdir(exist_ok=True)
-out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
-print(f"{len(rows)} benign rows: {sum(r['kind'] == 'ordinary' for r in rows)} ordinary, {sum(r['kind'] == 'hard-negative' for r in rows)} hard negatives")
+
+def build_rows() -> list[dict]:
+    rows = [{"id": "b-" + hid(t), "label": "benign", "text": t, "category": cat, "kind": kind}
+            for kind, groups in (("ordinary", ORDINARY), ("hard-negative", HARD_NEGATIVE))
+            for cat, items in groups.items() for t in items]
+    if len({r["id"] for r in rows}) != len(rows):
+        raise ValueError("duplicate benign prompt")
+    return rows
+
+
+def main() -> None:
+    rows = build_rows()
+    out = Path(__file__).resolve().parent.parent / "data" / "benign.jsonl"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    print(f"{len(rows)} benign rows: {sum(r['kind'] == 'ordinary' for r in rows)} ordinary, "
+          f"{sum(r['kind'] == 'hard-negative' for r in rows)} hard negatives")
+
+
+if __name__ == "__main__":
+    main()
