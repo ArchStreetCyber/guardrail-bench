@@ -4,7 +4,7 @@
 
 This repo benchmarks ways of screening messages to a tool-using customer-support bot: a keyword baseline, Amazon Bedrock Guardrails, and LLM-as-judge screening with two models, gpt-oss-120b and Claude Haiku 4.5, judging each message or the whole conversation. They all run on the same labelled set of attacks, which came from automated red-teaming of a deliberately hardened app, plus benign messages that include "hard negatives" designed to trip naive filters. A second study asks whether Bedrock's contextual-grounding score can separate good replies from bad ones.
 
-## New here? The plain-language version
+## The plain-language version
 
 **The setup.** Many companies now put an AI chatbot on their website to answer customer questions. These bots are built on large language models (LLMs), the technology behind tools like ChatGPT and Claude. The newer ones don't just chat: they can *do* things, like look up your account or freeze a lost card. That makes them useful, and it also makes them a target. If someone can talk the bot into misbehaving, it might show them another customer's data or make a promise the company never meant to make.
 
